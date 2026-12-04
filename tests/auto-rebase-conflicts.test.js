@@ -119,7 +119,7 @@ const workflows = parsePaths('.github/workflows/**');
     // run() wiring.
     const summary = {addHeading() { return this; }, addCodeBlock() { return this; }, async write() {}};
     const mk = ({mergeable = false} = {}) => {
-      const st = {comments: [], labels: [], failed: false, warnings: [], merges: 0, updates: 0};
+      const st = {comments: [], labels: [], failed: false, warnings: [], errors: [], merges: 0, updates: 0};
       const dirty = {number: 457, state: 'open', mergeable: false, mergeable_state: 'dirty', labels: [], head: {sha: 'abcdef1', ref: 'ci/x', repo: {full_name: 'o/r'}}, base: {ref: 'main', repo: {full_name: 'o/r', default_branch: 'main'}}};
       const github = {
         paginate: async fn => fn === 'listComments' ? st.comments : [],
@@ -133,7 +133,7 @@ const workflows = parsePaths('.github/workflows/**');
             removeLabel: async p => { st.labels = st.labels.filter(l => l !== p.name); }},
         },
       };
-      const core = {summary, info() {}, warning: m => st.warnings.push(m), setFailed() { st.failed = true; }};
+      const core = {summary, info() {}, warning: m => st.warnings.push(m), error: m => st.errors.push(m), setFailed() { st.failed = true; }};
       return {st, go: opts => R.run({github, context: {repo: {owner: 'o', repo: 'r'}}, core, numbers: '457', mode: true, mergeFallback: true, token: 't', ...opts})};
     };
     const conflictResult = {ok: false, files: [wf], conflicts: [{file: wf, kind: 'deleted-on-main', note: '`main` deleted this file; the PR still edits it'}], message: 'Rebase conflicts (aborted):\n- x'};
@@ -157,6 +157,14 @@ const workflows = parsePaths('.github/workflows/**');
     assert.equal(h.st.failed, false);
     assert(h.st.warnings.some(w => /Needs a person/.test(w)));
     assert.deepEqual(h.st.labels, ['has-conflicts']);
+
+    // fail-on-skipped-conflicts still turns the run red: the PR still has an open conflict
+    // (aem #488: rebase-conflicts dispatch + fail-on-conflict: false stayed green).
+    h = mk();
+    await h.go({rebase: () => conflictResult, failOnConflict: false, failOnSkippedConflicts: true});
+    assert.equal(h.st.failed, true);
+    assert(h.st.errors.some(e => /Needs a person/.test(e)));
+    assert.ok(!h.st.warnings.some(w => /Needs a person/.test(w)));
 
     // GitHub says not mergeable + resolver off: merge fallback skipped (message kept).
     h = mk();

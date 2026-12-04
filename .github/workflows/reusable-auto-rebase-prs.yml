@@ -40,7 +40,9 @@ on:
       supersede-union-paths:
         description: >-
           Space/comma-separated globs (e.g. README.md website/docs/**/*.md) where an
-          addition-only conflict is resolved by keeping both sides
+          addition-only conflict is resolved by keeping both sides. Also used for same-repo
+          updates (sweeps, rebase-conflicts, merge-fallback) when union-merge-paths is empty,
+          so a supersede PR that later conflicts in the same list files can keep both sides.
         type: string
         required: false
         default: ''
@@ -86,8 +88,9 @@ on:
         default: ''
       fail-on-skipped-conflicts:
         description: >-
-          Opt in. Fail the job when a run leaves a PR with merge conflicts: skipped by a sweep, or
-          reported with report-conflicts (default false: a warning or a report, and the run stays green).
+          Opt in. Fail the job when a run leaves a PR with merge conflicts: skipped by a sweep,
+          reported with report-conflicts, or still conflicting after a rebase-conflicts attempt
+          (even if fail-on-conflict is false). Default false: a warning or a report, and the run stays green.
         type: boolean
         required: false
         default: false
@@ -132,6 +135,18 @@ on:
           generated file was resolved (e.g. node ./scripts/generate-docs-index.mjs). Changed files
           matching generated-paths are committed; other changes are discarded. No dependencies are
           installed, tokens are removed from its environment, and it never runs for fork PRs.
+        type: string
+        required: false
+        default: ''
+      union-merge-paths:
+        description: >-
+          Opt in. Space/comma-separated globs (e.g. LI/published.md README.md) where a same-repo
+          merge conflict is resolved by keeping both sides, then pushing a merge commit (no
+          force-push). Addition-only conflicts use git merge-file --union. Markdown tables are
+          merged by the first cell: empty cells yield to non-empty ones; contradictory values are
+          left unresolved. A sweep applies this when every conflict is in these paths. Forks and
+          files outside the globs are skipped as before. When this is empty, supersede-union-paths
+          is used instead.
         type: string
         required: false
         default: ''
@@ -183,6 +198,7 @@ jobs:
           delegate-bot-rebase: ${{ inputs.delegate-bot-rebase }}
           generated-paths: ${{ inputs.generated-paths }}
           regenerate-command: ${{ inputs.regenerate-command }}
+          union-merge-paths: ${{ inputs.union-merge-paths }}
           list-skipped-conflicts: ${{ inputs.list-skipped-conflicts }}
           # end generated
           github-token: ${{ secrets.AUTO_REBASE_TOKEN || github.token }}

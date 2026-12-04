@@ -152,9 +152,14 @@ two PRs append to the same list, so `supersede-union-paths` (for example
 **only** when the contributor's change to that file adds lines and deletes none.
 Edits to existing lines are never auto-resolved.
 
-When it runs: for fork PRs only (same-repo branches keep the normal behavior),
-when the PR is `dirty` (conflicting), or when it is behind and update-branch
-is refused. It works in scheduled sweeps as well as targeted dispatches.
+When it runs: for fork PRs that are `dirty` (conflicting), or behind with
+update-branch refused, in scheduled sweeps as well as targeted dispatches.
+
+If `union-merge-paths` is empty, the same globs also apply to **same-repo**
+updates (sweeps, `rebase-conflicts`, `merge-fallback`). That way a supersede PR
+that later conflicts in the same list file keeps both entries, instead of
+stopping with "Needs a person". Set `union-merge-paths` if same-repo unions
+should use a different set of globs.
 
 Requirements: "Allow GitHub Actions to create and approve pull requests" must
 be enabled (repository or organization Actions settings), or PR creation fails
@@ -213,8 +218,15 @@ plain `Auto-rebase: Failed: …` comment.
   and pushes the merge commit as a fast-forward (no force-push).
 - After an update that dropped files, the PR gets a comment listing them.
 
-**`fail-on-conflict: false`** turns unresolvable conflicts into a warning: the job stays
-green, and the PR still gets the report. The default `true` keeps today's red job.
+**`fail-on-conflict: false`** turns unresolvable conflicts from a `rebase-conflicts`
+attempt into a warning: the job stays green, and the PR still gets the report. The
+default `true` keeps today's red job. If `fail-on-skipped-conflicts` is also on, the
+run still goes red: the PR has an open conflict. That combination is how awesome-email-marketing
+was set up, and a dispatch with `rebase-conflicts: true` on 4 December 2026 still ended
+green for [PR #488](https://github.com/LLazyEmail/awesome-email-marketing/pull/488)
+([run](https://github.com/LLazyEmail/awesome-email-marketing/actions/runs/47392330739/job/145248717845))
+after both the rebase and the merge-fallback stopped on an addition-only conflict in
+`website/docs/tools/deliverability-tools.md`.
 **`conflict-label`** (for example `has-conflicts`, the label `reusable-label-conflicts` uses)
 is added to PRs with unresolvable conflicts and removed after a successful update or
 once the PR no longer conflicts. Since the release after v2.15.3 it's also added to
