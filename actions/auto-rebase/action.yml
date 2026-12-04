@@ -34,7 +34,9 @@ inputs:
   supersede-union-paths:
     description: >-
       Space/comma-separated globs (e.g. README.md website/docs/**/*.md) where an
-      addition-only conflict is resolved by keeping both sides
+      addition-only conflict is resolved by keeping both sides. Also used for same-repo
+      updates (sweeps, rebase-conflicts, merge-fallback), so a supersede PR that later
+      conflicts in the same list files can keep both sides.
     default: ''
   supersede-draft:
     description: Open supersede PRs as drafts
@@ -66,8 +68,9 @@ inputs:
     default: ''
   fail-on-skipped-conflicts:
     description: >-
-      Opt in. Fail the job when a run leaves a PR with merge conflicts: skipped by a sweep, or
-      reported with report-conflicts (default false: a warning or a report, and the run stays green).
+      Opt in. Fail the job when a run leaves a PR with merge conflicts: skipped by a sweep,
+      reported with report-conflicts, or still conflicting after a rebase-conflicts attempt
+      (even if fail-on-conflict is false). Default false: a warning or a report, and the run stays green.
     default: 'false'
   report-failing-checks:
     description: >-

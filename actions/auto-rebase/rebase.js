@@ -71,13 +71,50 @@ const resolvableDeletion = (c, paths) => c.kind === 'deleted-on-main' && paths.s
 // the base branch's version (or dropping the file when the base has none). The base branch
 // regenerates it after the PR merges; regenerate-command can also rebuild it right away.
 const isGenerated = (c, paths) => paths.some(re => re.test(c.file));
-const resolvable = (conflicts, {resolveDeleted, resolvePaths, generatedPaths}) => conflicts.length > 0 &&
-  conflicts.every(c => (resolveDeleted && resolvableDeletion(c, resolvePaths)) || isGenerated(c, generatedPaths));
+const inUnionPaths = (c, paths) => (c.kind === 'content' || c.kind === 'both-added') && paths.some(re => re.test(c.file));
+function stageText(git, n, file) {
+  try { return git('show', `:${n}:${file}`); } catch { return ''; }
+}
+// Addition-only vs the merge base (stage 1): every base line is still present, in order.
+function onlyAdded(base, side) {
+  const baseLines = String(base).split(/\n/);
+  if (baseLines.length === 1 && baseLines[0] === '') return true;
+  let i = 0;
+  for (const line of String(side).split(/\n/)) {
+    if (i < baseLines.length && line === baseLines[i]) i++;
+  }
+  return i === baseLines.length;
+}
+function unionText(git, file) {
+  const base = stageText(git, 1, file);
+  const ours = stageText(git, 2, file);
+  const theirs = stageText(git, 3, file);
+  if (!onlyAdded(base, ours) || !onlyAdded(base, theirs)) return null;
+  const dir = git('rev-parse', '--show-toplevel').trim();
+  const paths = [1, 2, 3].map(n => {
+    const p = path.join(os.tmpdir(), `auto-rebase-union-${n}-${path.basename(file)}`);
+    fs.writeFileSync(p, n === 1 ? base : n === 2 ? ours : theirs);
+    return p;
+  });
+  try { return git('merge-file', '-p', '--union', paths[1], paths[0], paths[2]); }
+  finally { for (const p of paths) try { fs.rmSync(p); } catch { /* ignore */ } }
+}
+const resolvableUnion = (c, git, paths) => inUnionPaths(c, paths) && unionText(git, c.file) != null;
+const resolvable = (conflicts, {resolveDeleted, resolvePaths, generatedPaths, unionPaths}, git) => conflicts.length > 0 &&
+  conflicts.every(c => (resolveDeleted && resolvableDeletion(c, resolvePaths)) || isGenerated(c, generatedPaths)
+    || (git && resolvableUnion(c, git, unionPaths || [])));
 // Resolve one step. During a rebase the base is "ours" (index stage 2); during a merge of the
 // base into the PR branch it is "theirs" (stage 3).
-function resolveStep(git, conflicts, op, {resolveDeleted, resolvePaths}, dropped, generated) {
+function resolveStep(git, conflicts, op, {resolveDeleted, resolvePaths, unionPaths = []}, dropped, generated, unioned) {
   const stage = op === 'rebase' ? 2 : 3;
   for (const c of conflicts) {
+    if (unioned && resolvableUnion(c, git, unionPaths)) {
+      const text = unionText(git, c.file);
+      fs.writeFileSync(path.join(git('rev-parse', '--show-toplevel').trim(), c.file), text);
+      git('add', '--', c.file);
+      unioned.add(c.file);
+      continue;
+    }
     if (resolveDeleted && resolvableDeletion(c, resolvePaths)) { git('rm', '-q', '--', c.file); dropped.add(c.file); continue; }
     let onBase = true;
     try { git('cat-file', '-e', `:${stage}:${c.file}`); } catch { onBase = false; }
@@ -116,9 +153,10 @@ function maybeRegenerate(pr, dir, git, generated, {regenerateCommand = '', gener
   if (!generated.size || !regenerateCommand.trim() || isFork(pr)) return [];
   return regenerate(dir, git, {regenerateCommand, generatedPaths, baseRef: pr.base.ref, ...(regenerateRun ? {run: regenerateRun} : {})});
 }
-function resolvedSuffix(baseRef, dropped, generated, regenerated, regenerateCommand) {
+function resolvedSuffix(baseRef, dropped, generated, regenerated, regenerateCommand, unioned = []) {
   let text = dropped.length ? `; accepted deletion on ${baseRef} of: ${dropped.join(', ')}` : '';
   if (generated.length) text += `; took ${baseRef}'s version of generated: ${generated.join(', ')}`;
+  if (unioned.length) text += `; union-merged: ${unioned.join(', ')}`;
   if (regenerated.length) text += `; regenerated with \`${regenerateCommand}\`: ${regenerated.join(', ')}`;
   return text;
 }
@@ -151,23 +189,24 @@ const defaultRemote = full => `https://github.com/${full}.git`;
 // conflict of a step is of that kind and matches resolvePaths; otherwise abort as before.
 // generatedPaths: conflicts in these files take the base branch's version (see isGenerated);
 // regenerateCommand then rebuilds them in one extra commit (same-repo PRs only).
-function gitRebase(pr, token, {push = true, resolveDeleted = false, resolvePaths = [], generatedPaths = [], regenerateCommand = '', regenerateRun, remoteUrl = defaultRemote} = {}) {
+function gitRebase(pr, token, {push = true, resolveDeleted = false, resolvePaths = [], generatedPaths = [], unionPaths = [], regenerateCommand = '', regenerateRun, remoteUrl = defaultRemote} = {}) {
   checkHead(pr, push);
   const {dir, git, base, done} = gitSession(pr, token, remoteUrl);
   const dropped = new Set();
   const generated = new Set();
-  const options = {resolveDeleted, resolvePaths, generatedPaths};
+  const unioned = new Set();
+  const options = {resolveDeleted, resolvePaths, generatedPaths, unionPaths};
   try {
     let running = true;
     try { git('rebase', base); running = false; } catch { /* resolve below */ }
     for (let step = 0; running && step < 500; step++) {
       const conflicts = classifyConflicts(git, 'rebase', pr.base.ref);
-      if (!resolvable(conflicts, options)) {
+      if (!resolvable(conflicts, options, git)) {
         try { git('rebase', '--abort'); } catch { /* nothing to abort */ }
         return {ok: false, conflicts, files: conflicts.map(c => c.file),
           message: conflicts.length ? conflictMessage('Rebase', conflicts) : 'Rebase failed and was aborted; inspect workflow logs'};
       }
-      resolveStep(git, conflicts, 'rebase', options, dropped, generated);
+      resolveStep(git, conflicts, 'rebase', options, dropped, generated, unioned);
       let empty = true;
       try { git('diff', '--cached', '--quiet'); } catch { empty = false; }
       try { git('rebase', empty ? '--skip' : '--continue'); running = false; } catch { /* next conflicting commit */ }
@@ -175,49 +214,53 @@ function gitRebase(pr, token, {push = true, resolveDeleted = false, resolvePaths
     if (running) { try { git('rebase', '--abort'); } catch { /* ignore */ } return {ok: false, conflicts: [], files: [], message: 'Rebase did not finish; aborted'}; }
     const droppedList = [...dropped];
     const generatedList = [...generated];
-    if (!push) return {ok: true, files: [], dropped: droppedList, generated: generatedList,
-      message: `Trial rebase applied cleanly${resolvedSuffix(pr.base.ref, droppedList, generatedList, [], regenerateCommand)}; nothing pushed`};
+    const unionedList = [...unioned];
+    if (!push) return {ok: true, files: [], dropped: droppedList, generated: generatedList, unioned: unionedList,
+      message: `Trial rebase applied cleanly${resolvedSuffix(pr.base.ref, droppedList, generatedList, [], regenerateCommand, unionedList)}; nothing pushed`};
     const regenerated = maybeRegenerate(pr, dir, git, generated, {regenerateCommand, generatedPaths, regenerateRun});
     if (git('rev-parse', 'HEAD^{tree}').trim() === git('rev-parse', `${base}^{tree}`).trim()) throw new Error('Refusing to push a branch identical to its base');
     git('push', '-q', `--force-with-lease=refs/heads/${pr.head.ref}:${pr.head.sha}`, 'head', `HEAD:refs/heads/${pr.head.ref}`);
-    return {ok: true, dropped: droppedList, generated: generatedList, regenerated,
-      message: `Rebased onto base and pushed with an explicit SHA lease${resolvedSuffix(pr.base.ref, droppedList, generatedList, regenerated, regenerateCommand)}`};
+    return {ok: true, dropped: droppedList, generated: generatedList, unioned: unionedList, regenerated,
+      message: `Rebased onto base and pushed with an explicit SHA lease${resolvedSuffix(pr.base.ref, droppedList, generatedList, regenerated, regenerateCommand, unionedList)}`};
   } finally { done(); }
 }
 // Local merge update (no force-push): merge the base into the PR branch, applying the same
 // opt-in resolvers, and push the merge commit as a fast-forward of the PR branch.
 // Used by merge-fallback when GitHub's API says the PR is not mergeable, and by sweeps with
 // generated-paths. push: false is a throwaway trial that only lists the conflicting files.
-function gitMerge(pr, token, {push = true, resolveDeleted = false, resolvePaths = [], generatedPaths = [], regenerateCommand = '', regenerateRun, remoteUrl = defaultRemote} = {}) {
+function gitMerge(pr, token, {push = true, resolveDeleted = false, resolvePaths = [], generatedPaths = [], unionPaths = [], regenerateCommand = '', regenerateRun, remoteUrl = defaultRemote} = {}) {
   checkHead(pr, push);
   const {dir, git, base, done} = gitSession(pr, token, remoteUrl);
   const dropped = new Set();
   const generated = new Set();
-  const options = {resolveDeleted, resolvePaths, generatedPaths};
+  const unioned = new Set();
+  const options = {resolveDeleted, resolvePaths, generatedPaths, unionPaths};
   const message = `Merge ${pr.base.ref} into ${pr.head.ref} (auto-rebase)`;
   try {
     try { git('merge', '--no-ff', '--no-edit', '-m', message, base); } catch {
       const conflicts = classifyConflicts(git, 'merge', pr.base.ref);
-      if (!resolvable(conflicts, options)) {
+      if (!resolvable(conflicts, options, git)) {
         try { git('merge', '--abort'); } catch { /* nothing to abort */ }
         return {ok: false, conflicts, files: conflicts.map(c => c.file),
           message: conflicts.length ? conflictMessage('Merge', conflicts) : 'Merge failed and was aborted; inspect workflow logs'};
       }
-      resolveStep(git, conflicts, 'merge', options, dropped, generated);
+      resolveStep(git, conflicts, 'merge', options, dropped, generated, unioned);
       const notes = [];
       if (dropped.size) notes.push(`Accepted deletion on ${pr.base.ref} of: ${[...dropped].join(', ')}`);
       if (generated.size) notes.push(`Took ${pr.base.ref}'s version of generated files: ${[...generated].join(', ')}`);
+      if (unioned.size) notes.push(`Union-merged: ${[...unioned].join(', ')}`);
       git('commit', '-q', '--no-edit', '--no-verify', '-m', `${message}\n\n${notes.join('\n')}`);
     }
     const droppedList = [...dropped];
     const generatedList = [...generated];
-    if (!push) return {ok: true, files: [], dropped: droppedList, generated: generatedList,
-      message: `Trial merge applied cleanly${resolvedSuffix(pr.base.ref, droppedList, generatedList, [], regenerateCommand)}; nothing pushed`};
+    const unionedList = [...unioned];
+    if (!push) return {ok: true, files: [], dropped: droppedList, generated: generatedList, unioned: unionedList,
+      message: `Trial merge applied cleanly${resolvedSuffix(pr.base.ref, droppedList, generatedList, [], regenerateCommand, unionedList)}; nothing pushed`};
     const regenerated = maybeRegenerate(pr, dir, git, generated, {regenerateCommand, generatedPaths, regenerateRun});
     if (git('rev-parse', 'HEAD^{tree}').trim() === git('rev-parse', `${base}^{tree}`).trim()) throw new Error('Refusing to push a branch identical to its base');
     git('push', '-q', 'head', `HEAD:refs/heads/${pr.head.ref}`);
-    return {ok: true, dropped: droppedList, generated: generatedList, regenerated,
-      message: `Merged ${pr.base.ref} into the branch locally and pushed (no force-push)${resolvedSuffix(pr.base.ref, droppedList, generatedList, regenerated, regenerateCommand)}`};
+    return {ok: true, dropped: droppedList, generated: generatedList, unioned: unionedList, regenerated,
+      message: `Merged ${pr.base.ref} into the branch locally and pushed (no force-push)${resolvedSuffix(pr.base.ref, droppedList, generatedList, regenerated, regenerateCommand, unionedList)}`};
   } finally { done(); }
 }
 // Compare the PR head with its base branch. Uses compareCommitsWithBasehead:
@@ -376,7 +419,7 @@ async function run({github, context, core, numbers = '', mode = false, report = 
   const unionPaths = parsePaths(supersedeUnionPaths);
   const resolvePaths = parsePaths(resolveDeletedPaths);
   const generated = parsePaths(generatedPaths);
-  const gitOptions = {resolveDeleted: resolveDeletedOnMain, resolvePaths, generatedPaths: generated, regenerateCommand: String(regenerateCommand || '')};
+  const gitOptions = {resolveDeleted: resolveDeletedOnMain, resolvePaths, generatedPaths: generated, unionPaths, regenerateCommand: String(regenerateCommand || '')};
   // Conflicting files for a skipped PR, from a throwaway local merge (what GitHub's "dirty"
   // means). Best effort: on any error the skip message stays as before.
   // A git error in the opt-in generated-files merge (not a conflict) must not fail the PR:
@@ -464,11 +507,13 @@ async function run({github, context, core, numbers = '', mode = false, report = 
         // A conflicting fork PR can neither be rebased (no push access to forks)
         // nor merge-updated (GitHub refuses conflicts), so supersede it.
         message = await supersedeOne(pr);
-      } else if (pr.mergeable_state === 'dirty' && !mode && generated.length && !isFork(pr)
+      } else if (pr.mergeable_state === 'dirty' && !mode && (generated.length || unionPaths.length) && !isFork(pr)
         && (generatedTry = tryGeneratedMerge(pr)) && generatedTry.ok) {
-        // Opt-in generated-paths: a sweep merges the base into the branch (no force-push)
-        // when every conflict is in a generated file, instead of skipping the PR.
-        message = `Conflicts only in generated files; ${generatedTry.message}`;
+        // Opt-in generated-paths or supersede-union-paths: a sweep merges the base into
+        // the branch (no force-push) when every conflict is resolvable that way.
+        message = (generatedTry.unioned || []).length
+          ? `Union-merged allowed paths; ${generatedTry.message}`
+          : `Conflicts only in generated files; ${generatedTry.message}`;
         dropped = generatedTry.dropped || [];
         updated = true;
       } else if (pr.mergeable_state === 'dirty') {
@@ -515,7 +560,7 @@ async function run({github, context, core, numbers = '', mode = false, report = 
               await github.rest.pulls.updateBranch({...repo, pull_number: number, expected_head_sha: fresh.head.sha});
               message = `Rebase conflicted (${(result.files || []).join(', ') || 'see logs'}); merge-fallback requested a merge update (no force-push)`;
               updated = true;
-            } else if ((resolveDeletedOnMain || generated.length) && !isFork(pr)) {
+            } else if ((resolveDeletedOnMain || generated.length || unionPaths.length) && !isFork(pr)) {
               // GitHub's flag cannot know about the opt-in resolvers: try a local merge with them.
               const merged = merge(fresh, token, gitOptions);
               if (!merged.ok) throw new ConflictError({...merged, message: `${result.message}\nLocal merge fallback: ${merged.message}`});
@@ -536,8 +581,14 @@ async function run({github, context, core, numbers = '', mode = false, report = 
         // Unresolvable conflicts: one report per PR (edited in place), optional label,
         // and red or warning depending on fail-on-conflict (default: red, as before).
         conflicted = true;
-        if (failOnConflict) failed = true;
-        else { message = `Needs a person (conflicts reported on #${number}): ${err.message}`; core.warning(`#${number}: ${message}`); }
+        // fail-on-conflict: false keeps this a warning (job green) unless
+        // fail-on-skipped-conflicts is also on: the PR still has an open conflict.
+        if (failOnConflict || failOnSkippedConflicts) failed = true;
+        if (!failOnConflict) {
+          message = `Needs a person (conflicts reported on #${number}): ${err.message}`;
+          if (failOnSkippedConflicts) core.error(`#${number}: ${message}`);
+          else core.warning(`#${number}: ${message}`);
+        }
         try { await upsertConflictReport(github, repo, pr, err.conflicts, {resolveHint: !resolveDeletedOnMain}); }
         catch (commentError) { core.warning(`Could not comment on #${number}: ${commentError.message}`); }
       } else {
