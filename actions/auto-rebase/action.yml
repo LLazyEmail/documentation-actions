@@ -35,8 +35,8 @@ inputs:
     description: >-
       Space/comma-separated globs (e.g. README.md website/docs/**/*.md) where an
       addition-only conflict is resolved by keeping both sides. Also used for same-repo
-      updates (sweeps, rebase-conflicts, merge-fallback) when union-merge-paths is empty,
-      so a supersede PR that later conflicts in the same list files can keep both sides.
+      updates (sweeps, rebase-conflicts, merge-fallback), so a supersede PR that later
+      conflicts in the same list files can keep both sides.
     default: ''
   supersede-draft:
     description: Open supersede PRs as drafts
@@ -99,16 +99,6 @@ inputs:
       a conflicting same-repo PR (merge commit, no force-push) when every conflict is in these
       files, instead of skipping it; rebase-conflicts and merge-fallback resolve them too.
     default: ''
-  union-merge-paths:
-    description: >-
-      Opt in. Space/comma-separated globs (e.g. LI/published.md README.md) where a same-repo
-      merge conflict is resolved by keeping both sides, then pushing a merge commit (no
-      force-push). Addition-only conflicts use git merge-file --union. Markdown tables are
-      merged by the first cell: empty cells yield to non-empty ones; contradictory values are
-      left unresolved. A sweep applies this when every conflict is in these paths. Forks and
-      files outside the globs are skipped as before. When this is empty, supersede-union-paths
-      is used instead.
-    default: ''
   regenerate-command:
     description: >-
       Optional, with generated-paths. Shell command run in the updated PR checkout after a
@@ -149,7 +139,6 @@ runs:
         FAILING_CHECKS_LABEL: ${{ inputs.failing-checks-label }}
         GENERATED_PATHS: ${{ inputs.generated-paths }}
         REGENERATE_COMMAND: ${{ inputs.regenerate-command }}
-        UNION_MERGE_PATHS: ${{ inputs.union-merge-paths }}
         LIST_SKIPPED_CONFLICTS: ${{ inputs.list-skipped-conflicts }}
       with:
         github-token: ${{ inputs.github-token }}
@@ -177,6 +166,5 @@ runs:
             failingChecksLabel: process.env.FAILING_CHECKS_LABEL,
             generatedPaths: process.env.GENERATED_PATHS,
             regenerateCommand: process.env.REGENERATE_COMMAND,
-            unionMergePaths: process.env.UNION_MERGE_PATHS,
             listSkippedConflicts: process.env.LIST_SKIPPED_CONFLICTS !== 'false',
             token: process.env.REBASE_TOKEN});

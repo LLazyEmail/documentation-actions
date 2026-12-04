@@ -3,7 +3,6 @@ const os = require('node:os');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
 const {isFork, parsePaths, supersedePr, reportSupersedeFailure} = require('./supersede');
-const {resolveUnion} = require('./union');
 
 function parseNumbers(value) {
   if (!value.trim()) return null;
@@ -74,10 +73,31 @@ const resolvableDeletion = (c, paths) => c.kind === 'deleted-on-main' && paths.s
 const isGenerated = (c, paths) => paths.some(re => re.test(c.file));
 const inUnionPaths = (c, paths) => (c.kind === 'content' || c.kind === 'both-added') && paths.some(re => re.test(c.file));
 function stageText(git, n, file) {
-  try { return git('show', `:${n}:${file}`); } catch { return null; }
+  try { return git('show', `:${n}:${file}`); } catch { return ''; }
+}
+// Addition-only vs the merge base (stage 1): every base line is still present, in order.
+function onlyAdded(base, side) {
+  const baseLines = String(base).split(/\n/);
+  if (baseLines.length === 1 && baseLines[0] === '') return true;
+  let i = 0;
+  for (const line of String(side).split(/\n/)) {
+    if (i < baseLines.length && line === baseLines[i]) i++;
+  }
+  return i === baseLines.length;
 }
 function unionText(git, file) {
-  return resolveUnion(stageText(git, 1, file) || '', stageText(git, 2, file), stageText(git, 3, file));
+  const base = stageText(git, 1, file);
+  const ours = stageText(git, 2, file);
+  const theirs = stageText(git, 3, file);
+  if (!onlyAdded(base, ours) || !onlyAdded(base, theirs)) return null;
+  const dir = git('rev-parse', '--show-toplevel').trim();
+  const paths = [1, 2, 3].map(n => {
+    const p = path.join(os.tmpdir(), `auto-rebase-union-${n}-${path.basename(file)}`);
+    fs.writeFileSync(p, n === 1 ? base : n === 2 ? ours : theirs);
+    return p;
+  });
+  try { return git('merge-file', '-p', '--union', paths[1], paths[0], paths[2]); }
+  finally { for (const p of paths) try { fs.rmSync(p); } catch { /* ignore */ } }
 }
 const resolvableUnion = (c, git, paths) => inUnionPaths(c, paths) && unionText(git, c.file) != null;
 const resolvable = (conflicts, {resolveDeleted, resolvePaths, generatedPaths, unionPaths}, git) => conflicts.length > 0 &&
@@ -90,7 +110,7 @@ function resolveStep(git, conflicts, op, {resolveDeleted, resolvePaths, unionPat
   for (const c of conflicts) {
     if (unioned && resolvableUnion(c, git, unionPaths)) {
       const text = unionText(git, c.file);
-      fs.writeFileSync(path.join(git.cwd, c.file), text);
+      fs.writeFileSync(path.join(git('rev-parse', '--show-toplevel').trim(), c.file), text);
       git('add', '--', c.file);
       unioned.add(c.file);
       continue;
@@ -147,7 +167,6 @@ function gitSession(pr, token, remoteUrl) {
   if (token) Object.assign(env, {GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
     GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`});
   const git = (...args) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], {cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
-  git.cwd = dir;
   git('init', '-q');
   git('config', 'user.name', 'github-actions[bot]');
   git('config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com');
@@ -395,16 +414,12 @@ class ConflictError extends Error {
 async function run({github, context, core, numbers = '', mode = false, report = false, mergeFallback = false, rebase = gitRebase, commentOnUpdate = true, token, successMessage = 'Automatically updated this PR branch.', forkBlockedMessage = 'Check fork write permissions.', supersedeForks = false, supersedeUnionPaths = '', supersedeDraft = true, supersedeSyncMessage = '', supersede = supersedePr, delegateBots = false, merge = gitMerge,
   resolveDeletedOnMain = false, resolveDeletedPaths = '.github/workflows/**', failOnConflict = true, conflictLabel = '',
   failOnSkippedConflicts = false, reportFailingChecks = false, failingChecksLabel = '',
-  generatedPaths = '', regenerateCommand = '', listSkippedConflicts = true, unionMergePaths = ''}) {
+  generatedPaths = '', regenerateCommand = '', listSkippedConflicts = true}) {
   const repo = {...context.repo};
   const unionPaths = parsePaths(supersedeUnionPaths);
   const resolvePaths = parsePaths(resolveDeletedPaths);
   const generated = parsePaths(generatedPaths);
-  const unionMerge = parsePaths(unionMergePaths);
-  // Same-repo union: union-merge-paths, or supersede-union-paths if that isn't set
-  // (so a supersede PR that later conflicts in the same list files can keep both sides).
-  const sameRepoUnion = unionMerge.length ? unionMerge : unionPaths;
-  const gitOptions = {resolveDeleted: resolveDeletedOnMain, resolvePaths, generatedPaths: generated, unionPaths: sameRepoUnion, regenerateCommand: String(regenerateCommand || '')};
+  const gitOptions = {resolveDeleted: resolveDeletedOnMain, resolvePaths, generatedPaths: generated, unionPaths, regenerateCommand: String(regenerateCommand || '')};
   // Conflicting files for a skipped PR, from a throwaway local merge (what GitHub's "dirty"
   // means). Best effort: on any error the skip message stays as before.
   // A git error in the opt-in generated-files merge (not a conflict) must not fail the PR:
@@ -492,10 +507,10 @@ async function run({github, context, core, numbers = '', mode = false, report = 
         // A conflicting fork PR can neither be rebased (no push access to forks)
         // nor merge-updated (GitHub refuses conflicts), so supersede it.
         message = await supersedeOne(pr);
-      } else if (pr.mergeable_state === 'dirty' && !mode && (generated.length || sameRepoUnion.length) && !isFork(pr)
+      } else if (pr.mergeable_state === 'dirty' && !mode && (generated.length || unionPaths.length) && !isFork(pr)
         && (generatedTry = tryGeneratedMerge(pr)) && generatedTry.ok) {
-        // Opt-in generated-paths or union-merge-paths: a sweep merges the base into the
-        // branch (no force-push) when every conflict is resolvable, instead of skipping the PR.
+        // Opt-in generated-paths or supersede-union-paths: a sweep merges the base into
+        // the branch (no force-push) when every conflict is resolvable that way.
         message = (generatedTry.unioned || []).length
           ? `Union-merged allowed paths; ${generatedTry.message}`
           : `Conflicts only in generated files; ${generatedTry.message}`;
@@ -545,7 +560,7 @@ async function run({github, context, core, numbers = '', mode = false, report = 
               await github.rest.pulls.updateBranch({...repo, pull_number: number, expected_head_sha: fresh.head.sha});
               message = `Rebase conflicted (${(result.files || []).join(', ') || 'see logs'}); merge-fallback requested a merge update (no force-push)`;
               updated = true;
-            } else if ((resolveDeletedOnMain || generated.length) && !isFork(pr)) {
+            } else if ((resolveDeletedOnMain || generated.length || unionPaths.length) && !isFork(pr)) {
               // GitHub's flag cannot know about the opt-in resolvers: try a local merge with them.
               const merged = merge(fresh, token, gitOptions);
               if (!merged.ok) throw new ConflictError({...merged, message: `${result.message}\nLocal merge fallback: ${merged.message}`});

@@ -155,11 +155,9 @@ Edits to existing lines are never auto-resolved.
 When it runs: for fork PRs that are `dirty` (conflicting), or behind with
 update-branch refused, in scheduled sweeps as well as targeted dispatches.
 
-If `union-merge-paths` is empty, the same globs also apply to **same-repo**
-updates (sweeps, `rebase-conflicts`, `merge-fallback`). That way a supersede PR
-that later conflicts in the same list file keeps both entries, instead of
-stopping with "Needs a person". Set `union-merge-paths` if same-repo unions
-should use a different set of globs.
+The same globs also apply to **same-repo** updates (sweeps, `rebase-conflicts`,
+`merge-fallback`). A supersede PR that later conflicts in the same list file
+keeps both entries, instead of stopping with "Needs a person".
 
 Requirements: "Allow GitHub Actions to create and approve pull requests" must
 be enabled (repository or organization Actions settings), or PR creation fails
