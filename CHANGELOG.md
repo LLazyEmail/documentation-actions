@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.19.0] - 2026-12-04
+
+### Changed
+
+- auto-rebase: two gaps found via awesome-email-marketing#488 (4 Dec 2026). A dispatch with `rebase-conflicts: true` tried a rebase and a merge-fallback, both stopped on an addition-only list conflict, and the run stayed green because the caller had `fail-on-conflict: false`. `fail-on-skipped-conflicts: true` now also turns the run red in that situation (the PR still has an open conflict). It stays off by default; callers that only set `fail-on-conflict: false` are unchanged.
+
+  Also: `supersede-union-paths` is reused for same-repo sweeps, rebase-conflicts and merge-fallback. A supersede PR that later conflicts in the same list files can keep both sides, instead of stopping with "Needs a person".
+
 ## [2.18.2] - 2026-11-28
 
 ### Changed
@@ -539,6 +547,7 @@ auto-rebase: conflicts are now reported with their type (`deleted-on-main`, `del
 - Reusable JSON API regenerate workflow (`reusable-catalog-api`).
 - Awesome-list checks: entry-format, duplicates, sorted-sections (`actions/awesome-list-checks`).
 
+[2.19.0]: https://github.com/LLazyEmail/documentation-actions/compare/v2.18.2...v2.19.0
 [2.18.2]: https://github.com/LLazyEmail/documentation-actions/compare/v2.18.1...v2.18.2
 [2.18.1]: https://github.com/LLazyEmail/documentation-actions/compare/v2.18.0...v2.18.1
 [2.18.0]: https://github.com/LLazyEmail/documentation-actions/compare/v2.17.0...v2.18.0
