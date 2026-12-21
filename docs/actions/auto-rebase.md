@@ -12,6 +12,7 @@ Update behind open PR branches (and optionally rebase conflicts).
 
 - `pr-numbers` — optional targeted list
 - `rebase-conflicts` — opt-in true rebase (with SHA lease)
+- `squash` — separated manual squash option (boolean, default false). For targeted workflow_dispatch runs with `pr-numbers` set: squash the PR commits into one commit on top of the base and force-push-with-lease. Independent of rebase-conflicts; refuses to run if pr-numbers is empty.
 - `report-conflicts` — comment conflicting files once per head SHA instead of failing
 - `comment-on-update` — set `false` on push runs to skip update comments
 - `merge-fallback` — with `rebase-conflicts`, fall back to a non-force merge update when the rebase conflicts but GitHub reports the PR as mergeable (default `false`)
