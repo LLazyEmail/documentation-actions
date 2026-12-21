@@ -160,7 +160,16 @@ function resolvedSuffix(baseRef, dropped, generated, regenerated, regenerateComm
   if (regenerated.length) text += `; regenerated with \`${regenerateCommand}\`: ${regenerated.join(', ')}`;
   return text;
 }
-const conflictMessage = (verb, conflicts) => `${verb} conflicts (aborted):\n${describeConflicts(conflicts)}`;
+const conflictMessage = (verb, conflicts, unionPaths = []) => {
+  const lines = conflicts.map(c => {
+    const matched = unionPaths.some(re => re.test(c.file));
+    const note = matched && (c.kind === 'content' || c.kind === 'both-added')
+      ? `${c.note} (matches supersede-union-paths but is not pure addition-only; union resolver skipped — resolve manually or use the squash option)`
+      : c.note;
+    return `- ${c.file}: ${note}`;
+  });
+  return `${verb} conflicts (aborted):\n${lines.join('\n')}`;
+};
 function gitSession(pr, token, remoteUrl) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pr-rebase-'));
   const env = {...process.env, GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true'};
@@ -204,7 +213,7 @@ function gitRebase(pr, token, {push = true, resolveDeleted = false, resolvePaths
       if (!resolvable(conflicts, options, git)) {
         try { git('rebase', '--abort'); } catch { /* nothing to abort */ }
         return {ok: false, conflicts, files: conflicts.map(c => c.file),
-          message: conflicts.length ? conflictMessage('Rebase', conflicts) : 'Rebase failed and was aborted; inspect workflow logs'};
+          message: conflicts.length ? conflictMessage('Rebase', conflicts, unionPaths) : 'Rebase failed and was aborted; inspect workflow logs'};
       }
       resolveStep(git, conflicts, 'rebase', options, dropped, generated, unioned);
       let empty = true;
@@ -242,7 +251,7 @@ function gitMerge(pr, token, {push = true, resolveDeleted = false, resolvePaths 
       if (!resolvable(conflicts, options, git)) {
         try { git('merge', '--abort'); } catch { /* nothing to abort */ }
         return {ok: false, conflicts, files: conflicts.map(c => c.file),
-          message: conflicts.length ? conflictMessage('Merge', conflicts) : 'Merge failed and was aborted; inspect workflow logs'};
+          message: conflicts.length ? conflictMessage('Merge', conflicts, unionPaths) : 'Merge failed and was aborted; inspect workflow logs'};
       }
       resolveStep(git, conflicts, 'merge', options, dropped, generated, unioned);
       const notes = [];
