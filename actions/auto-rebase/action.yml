@@ -1,5 +1,5 @@
 name: Auto-rebase open PRs
-description: Update selected PR branches, with optional conflict rebase.
+description: Update selected PR branches, with optional conflict rebase and manual squash.
 inputs:
   github-token:
     description: Token with write access to target branches
@@ -15,6 +15,13 @@ inputs:
     default: ''
   rebase-conflicts:
     description: Opt in to git rebase and force-push with lease
+    default: 'false'
+  squash:
+    description: >-
+      Separated manual squash option. When true (intended for targeted workflow_dispatch
+      runs with pr-numbers set), squash the PR's commits into a single commit on top of
+      the base and force-push-with-lease. Independent of rebase-conflicts. Default false;
+      never used by automatic sweeps.
     default: 'false'
   report-conflicts:
     description: Without rebase-conflicts, comment conflicting files once per head SHA instead of failing
@@ -119,6 +126,7 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
         PR_NUMBERS: ${{ inputs.pr-numbers }}
         REBASE_CONFLICTS: ${{ inputs.rebase-conflicts }}
+        SQUASH: ${{ inputs.squash }}
         SUCCESS_MESSAGE: ${{ inputs.success-message }}
         FORK_BLOCKED_MESSAGE: ${{ inputs.fork-blocked-message }}
         REPORT_CONFLICTS: ${{ inputs.report-conflicts }}
@@ -149,6 +157,7 @@ runs:
             successMessage: process.env.SUCCESS_MESSAGE,
             forkBlockedMessage: process.env.FORK_BLOCKED_MESSAGE,
             mode: process.env.REBASE_CONFLICTS === 'true',
+            squash: process.env.SQUASH === 'true',
             report: process.env.REPORT_CONFLICTS === 'true',
             commentOnUpdate: process.env.COMMENT_ON_UPDATE !== 'false',
             mergeFallback: process.env.MERGE_FALLBACK === 'true',

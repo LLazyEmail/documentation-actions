@@ -137,6 +137,7 @@ workflows:
     inputs:
       pr-numbers: string
       rebase-conflicts: boolean
+      squash: boolean
       report-conflicts: boolean
       comment-on-update: boolean
       merge-fallback: boolean

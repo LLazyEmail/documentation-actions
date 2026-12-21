@@ -263,6 +263,28 @@ function gitMerge(pr, token, {push = true, resolveDeleted = false, resolvePaths 
       message: `Merged ${pr.base.ref} into the branch locally and pushed (no force-push)${resolvedSuffix(pr.base.ref, droppedList, generatedList, regenerated, regenerateCommand, unionedList)}`};
   } finally { done(); }
 }
+
+// Separated manual squash option: soft-reset the PR commits onto the base and create one
+// squashed commit, then force-push-with-lease. Intended for targeted workflow_dispatch runs
+// (squash: true + pr-numbers). Does not resolve conflicts; fails cleanly if the soft reset
+// cannot produce a clean tree. Never used by automatic sweeps.
+function gitSquash(pr, token, {remoteUrl = defaultRemote} = {}) {
+  checkHead(pr, true);
+  const {dir, git, base, done} = gitSession(pr, token, remoteUrl);
+  try {
+    // Move the index and working tree to the base, keeping the PR's changes staged.
+    try { git('reset', '--soft', base); } catch (err) {
+      return {ok: false, conflicts: [], files: [], message: `Squash soft-reset failed: ${err.message}`};
+    }
+    // If nothing changed, refuse.
+    try { git('diff', '--cached', '--quiet'); return {ok: false, conflicts: [], files: [], message: 'Squash produced no changes (branch identical to base)'}; } catch { /* has staged changes */ }
+    const title = (pr.title || `Squash PR #${pr.number}`).replace(/\n/g, ' ');
+    git('commit', '-q', '--no-verify', '-m', `${title}\n\nSquashed by auto-rebase manual squash option.\nPR: #${pr.number}`);
+    git('push', '-q', `--force-with-lease=refs/heads/${pr.head.ref}:${pr.head.sha}`, 'head', `HEAD:refs/heads/${pr.head.ref}`);
+    return {ok: true, message: `Squashed ${pr.commits || 'commits'} onto ${pr.base.ref} and force-pushed with lease`};
+  } finally { done(); }
+}
+
 // Compare the PR head with its base branch. Uses compareCommitsWithBasehead:
 // in the Octokit bundled with actions/github-script v7, compareCommits expects
 // separate `base` and `head` params, so passing `basehead` to it requested
@@ -411,11 +433,45 @@ async function writeTable(core, rows, {reportFailingChecks}) {
 class ConflictError extends Error {
   constructor(result) { super(result.message); this.conflicts = result.conflicts || []; }
 }
-async function run({github, context, core, numbers = '', mode = false, report = false, mergeFallback = false, rebase = gitRebase, commentOnUpdate = true, token, successMessage = 'Automatically updated this PR branch.', forkBlockedMessage = 'Check fork write permissions.', supersedeForks = false, supersedeUnionPaths = '', supersedeDraft = true, supersedeSyncMessage = '', supersede = supersedePr, delegateBots = false, merge = gitMerge,
+async function run({github, context, core, numbers = '', mode = false, squash = false, report = false, mergeFallback = false, rebase = gitRebase, squashFn = gitSquash, commentOnUpdate = true, token, successMessage = 'Automatically updated this PR branch.', forkBlockedMessage = 'Check fork write permissions.', supersedeForks = false, supersedeUnionPaths = '', supersedeDraft = true, supersedeSyncMessage = '', supersede = supersedePr, delegateBots = false, merge = gitMerge,
   resolveDeletedOnMain = false, resolveDeletedPaths = '.github/workflows/**', failOnConflict = true, conflictLabel = '',
   failOnSkippedConflicts = false, reportFailingChecks = false, failingChecksLabel = '',
   generatedPaths = '', regenerateCommand = '', listSkippedConflicts = true}) {
   const repo = {...context.repo};
+
+  // Separated manual squash option (opt-in, targeted).
+  if (squash) {
+    if (!numbers || !numbers.trim()) {
+      core.setFailed('squash requires pr-numbers (comma-separated) to be set; refusing to squash all open PRs');
+      return;
+    }
+    const targets = parseNumbers(numbers);
+    let failed = false;
+    for (const n of targets) {
+      try {
+        const pr = await details(github, {...repo, pull_number: n});
+        if (!pr.head.repo || pr.head.repo.full_name !== repo.owner + '/' + repo.repo) {
+          core.warning(`#${n}: skipping squash on fork PR`);
+          continue;
+        }
+        const result = await squashFn(pr, token);
+        if (result.ok) {
+          core.info(`#${n}: ${result.message}`);
+          if (commentOnUpdate) {
+            await github.rest.issues.createComment({...repo, issue_number: n, body: result.message});
+          }
+        } else {
+          core.warning(`#${n}: squash failed: ${result.message}`);
+          failed = true;
+        }
+      } catch (err) {
+        core.warning(`#${n}: squash error: ${err.message}`);
+        failed = true;
+      }
+    }
+    if (failed) core.setFailed('One or more squashes failed');
+    return;
+  }
   const unionPaths = parsePaths(supersedeUnionPaths);
   const resolvePaths = parsePaths(resolveDeletedPaths);
   const generated = parsePaths(generatedPaths);
@@ -622,4 +678,4 @@ async function run({github, context, core, numbers = '', mode = false, report = 
   }
   if (failed) core.setFailed('One or more PR updates failed; see per-PR summary');
 }
-module.exports = {statusEntries, failingChecks, writeTable, botKind, delegateBotRebase, parseNumbers, details, gitRebase, gitMerge, classifyConflicts, conflictKind, upsertConflictReport, REPORT_MARKER, reportConflicts, behindWhileFailing, behindBy, compare, run};
+module.exports = {statusEntries, failingChecks, writeTable, botKind, delegateBotRebase, parseNumbers, details, gitRebase, gitMerge, gitSquash, classifyConflicts, conflictKind, upsertConflictReport, REPORT_MARKER, reportConflicts, behindWhileFailing, behindBy, compare, run};
