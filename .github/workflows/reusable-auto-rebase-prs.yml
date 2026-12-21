@@ -14,6 +14,15 @@ on:
         type: boolean
         required: false
         default: false
+      squash:
+        description: >-
+          Separated manual squash option. When true (intended for targeted workflow_dispatch
+          runs with pr-numbers set), squash the PR's commits into a single commit on top of
+          the base and force-push-with-lease. Independent of rebase-conflicts. Default false;
+          never used by automatic sweeps.
+        type: boolean
+        required: false
+        default: false
       report-conflicts:
         description: Without rebase-conflicts, comment conflicting files once per head SHA instead of failing
         type: boolean
@@ -169,6 +178,7 @@ jobs:
           # generated: inputs passed through unchanged (scripts/gen-workflows.py)
           pr-numbers: ${{ inputs.pr-numbers }}
           rebase-conflicts: ${{ inputs.rebase-conflicts }}
+          squash: ${{ inputs.squash }}
           report-conflicts: ${{ inputs.report-conflicts }}
           comment-on-update: ${{ inputs.comment-on-update }}
           merge-fallback: ${{ inputs.merge-fallback }}
