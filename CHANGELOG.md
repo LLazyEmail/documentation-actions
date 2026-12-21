@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.20.1] - 2026-12-21
+
+### Changed
+
+- Improve auto-rebase conflict reports: when a file matches supersede-union-paths but the conflict is content-level (not pure addition-only), explain why the union resolver was skipped.
+
 ## [2.20.0] - 2026-12-21
 
 ### Added
@@ -553,6 +559,7 @@ auto-rebase: conflicts are now reported with their type (`deleted-on-main`, `del
 - Reusable JSON API regenerate workflow (`reusable-catalog-api`).
 - Awesome-list checks: entry-format, duplicates, sorted-sections (`actions/awesome-list-checks`).
 
+[2.20.1]: https://github.com/LLazyEmail/documentation-actions/compare/v2.20.0...v2.20.1
 [2.20.0]: https://github.com/LLazyEmail/documentation-actions/compare/v2.19.0...v2.20.0
 [2.19.0]: https://github.com/LLazyEmail/documentation-actions/compare/v2.18.2...v2.19.0
 [2.18.2]: https://github.com/LLazyEmail/documentation-actions/compare/v2.18.1...v2.18.2
