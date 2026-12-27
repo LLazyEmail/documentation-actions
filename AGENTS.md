@@ -68,7 +68,9 @@ Full inventory (append-only): [`docs/actions-index.md`](docs/actions-index.md).
 - Never delete curated content in sibling awesome-list repos; extend or annotate.
 - When adding an action, append **exactly one new row** to [`docs/actions-index.md`](docs/actions-index.md). Do not reorder or edit other rows. Keep the action entirely under `actions/<name>/` (+ reusable workflow + example).
 
-## Changelog entries (`.changelog/`)
+## Changelog entries (`.changelog/`) — REQUIRED for every PR
+
+**AI rule: every pull request must include a changelog entry under `.changelog/`.** Do not open or leave a PR without one. CI will fail the Validate job otherwise.
 
 Do **not** edit `CHANGELOG.md` by hand for user-facing changes. Add one flat file under [`.changelog/`](.changelog/) instead (see [`.changelog/README.md`](.changelog/README.md)):
 
@@ -80,8 +82,8 @@ Short user-facing summary.
 
 - `semver:` is required (`major` | `minor` | `patch`).
 - `type:` is optional (`Added` | `Changed` | `Deprecated` | `Removed` | `Fixed` | `Security`).
-- Filename is a unique slug only (avoids merge conflicts on `CHANGELOG.md`).
-- CI validates entries on every PR. Use label `skip-changelog` / `no-changelog` to waive (docs-only / chore).
+- Filename is a unique slug only (avoids merge conflicts on `CHANGELOG.md`). Prefer the branch name with `/` replaced by `-`.
+- CI validates entries on every PR. The `skip-changelog` / `no-changelog` labels exist for pure docs-only or chore-only PRs, but agents should still add an entry by default rather than relying on the label.
 - After merge, **Changelog release PR** folds waiting entries into `CHANGELOG.md` and opens `rel/vX.Y.Z`. Merge that release PR; **Tag release** creates the git tag + GitHub Release automatically, and `release.yml` moves floating `v1`.
 
 ## Common pitfalls (for agents)
@@ -94,6 +96,7 @@ Short user-facing summary.
 | Hard-failing lychee on flaky external links | Keep soft-fail (default); only create issues on schedule |
 | Mass-reformat in an adoption PR | Land a dedicated reformat PR after maintainer OK |
 | Editing `CHANGELOG.md` by hand | Use `.changelog/` fragments only |
+| Opening a PR without a `.changelog/` entry | Always add one; CI Validate fails without it |
 | Reordering `docs/actions-index.md` | Append-only — stacked PRs will conflict |
 | Forgetting path filters on callers | Keep triggers + path filters on the consumer workflow |
 | Using long workflow names when a short alias exists | Prefer the short name from `docs/naming.md` (e.g. `reusable-pages-deploy`, `reusable-test-deploy`) |
