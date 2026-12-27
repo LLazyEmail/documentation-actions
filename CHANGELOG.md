@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.20.3] - 2026-12-27
+
+### Added
+
+- Added a detailed plan for extracting the auto-rebase workflow into its own repository (`docs/plans/auto-rebase-separate-repository.md`).
+
 ## [2.20.2] - 2026-12-27
 
 ### Changed
@@ -565,6 +571,7 @@ auto-rebase: conflicts are now reported with their type (`deleted-on-main`, `del
 - Reusable JSON API regenerate workflow (`reusable-catalog-api`).
 - Awesome-list checks: entry-format, duplicates, sorted-sections (`actions/awesome-list-checks`).
 
+[2.20.3]: https://github.com/LLazyEmail/documentation-actions/compare/v2.20.2...v2.20.3
 [2.20.2]: https://github.com/LLazyEmail/documentation-actions/compare/v2.20.1...v2.20.2
 [2.20.1]: https://github.com/LLazyEmail/documentation-actions/compare/v2.20.0...v2.20.1
 [2.20.0]: https://github.com/LLazyEmail/documentation-actions/compare/v2.19.0...v2.20.0
