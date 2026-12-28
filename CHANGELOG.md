@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.21.1] - 2026-12-28
+
+### Changed
+
+- Agent guidance now requires a `.changelog/` fragment on every PR and forbids hand-editing `CHANGELOG.md`, so releases always go through the fragment → release PR → tag loop.
+
 ## [2.21.0] - 2026-12-28
 
 ### Added
@@ -577,6 +583,7 @@ auto-rebase: conflicts are now reported with their type (`deleted-on-main`, `del
 - Reusable JSON API regenerate workflow (`reusable-catalog-api`).
 - Awesome-list checks: entry-format, duplicates, sorted-sections (`actions/awesome-list-checks`).
 
+[2.21.1]: https://github.com/LLazyEmail/documentation-actions/compare/v2.21.0...v2.21.1
 [2.20.3]: https://github.com/LLazyEmail/documentation-actions/compare/v2.20.2...v2.20.3
 [2.20.2]: https://github.com/LLazyEmail/documentation-actions/compare/v2.20.1...v2.20.2
 [2.20.1]: https://github.com/LLazyEmail/documentation-actions/compare/v2.20.0...v2.20.1
