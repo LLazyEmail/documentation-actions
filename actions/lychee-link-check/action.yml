@@ -94,7 +94,7 @@ runs:
     - name: Restore lychee cache
       if: inputs.cache == 'true'
       continue-on-error: true
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: .lycheecache
         key: cache-lychee-${{ runner.os }}-${{ github.sha }}
@@ -115,7 +115,7 @@ runs:
     - name: Save lychee cache
       if: always() && inputs.cache == 'true'
       continue-on-error: true
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: .lycheecache
         key: cache-lychee-${{ runner.os }}-${{ github.sha }}
