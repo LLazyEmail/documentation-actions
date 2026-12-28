@@ -44,6 +44,21 @@ on:
         type: boolean
         required: false
         default: false
+      cache:
+        description: >
+          If true (default), restore/save lychee's .lycheecache via actions/cache
+          and pass --cache so consecutive runs skip recently checked URLs.
+          Set to false to force a full network check every run.
+        type: boolean
+        required: false
+        default: true
+      max-cache-age:
+        description: >
+          Passed as --max-cache-age when cache is true. Discard cached responses
+          older than this (lychee duration syntax, e.g. 1d, 12h, 2d).
+        type: string
+        required: false
+        default: '1d'
 
 jobs:
   lychee:
@@ -61,6 +76,8 @@ jobs:
           docusaurus-root: ${{ inputs.docusaurus-root }}
           config-file: ${{ inputs.config-file }}
           issue-title: ${{ inputs.issue-title }}
+          cache: ${{ inputs.cache }}
+          max-cache-age: ${{ inputs.max-cache-age }}
           # end generated
           create-issue: ${{ inputs.create-issue && 'true' || 'false' }}
           update-existing-issue: ${{ inputs.update-existing-issue && 'true' || 'false' }}

@@ -58,6 +58,19 @@ inputs:
       .lychee.toml needs this. Empty (default) does not pass --config.
     required: false
     default: ''
+  cache:
+    description: >
+      If true (default), restore/save lychee's .lycheecache via actions/cache
+      and pass --cache so consecutive runs skip recently checked URLs.
+      Set to false to force a full network check every run.
+    required: false
+    default: 'true'
+  max-cache-age:
+    description: >
+      Passed as --max-cache-age when cache is true. Discard cached responses
+      older than this (lychee duration syntax, e.g. 1d, 12h, 2d).
+    required: false
+    default: '1d'
 
 runs:
   using: composite
@@ -69,12 +82,24 @@ runs:
         BASE_ARGS: ${{ inputs.args }}
         CONFIG_FILE: ${{ inputs.config-file }}
         DOCUSAURUS_ROOT: ${{ inputs.docusaurus-root }}
+        CACHE: ${{ inputs.cache }}
+        MAX_CACHE_AGE: ${{ inputs.max-cache-age }}
       run: |
         {
           echo "args<<__LYCHEE_ARGS__"
           "$GITHUB_ACTION_PATH/build-args.sh"
           echo "__LYCHEE_ARGS__"
         } >> "$GITHUB_OUTPUT"
+
+    - name: Restore lychee cache
+      if: inputs.cache == 'true'
+      continue-on-error: true
+      uses: actions/cache/restore@v4
+      with:
+        path: .lycheecache
+        key: cache-lychee-${{ runner.os }}-${{ github.sha }}
+        restore-keys: |
+          cache-lychee-${{ runner.os }}-
 
     - name: Link check
       id: lychee
@@ -86,6 +111,14 @@ runs:
         output: ${{ inputs.output }}
       env:
         GITHUB_TOKEN: ${{ inputs.github-token }}
+
+    - name: Save lychee cache
+      if: always() && inputs.cache == 'true'
+      continue-on-error: true
+      uses: actions/cache/save@v4
+      with:
+        path: .lycheecache
+        key: cache-lychee-${{ runner.os }}-${{ github.sha }}
 
     - name: Write job summary
       if: always()

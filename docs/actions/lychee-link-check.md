@@ -20,6 +20,8 @@ Soft-fail by default. Prefer the reusable workflow for whole-job reuse. Create i
 | `issue-labels` | no | maintenance, links | |
 | `docusaurus-root` | no | empty | Workspace-relative site root (for example `website`). When set, appends `--root-dir $GITHUB_WORKSPACE/<value> --fallback-extensions md,mdx --index-files index.md,index.mdx,.` |
 | `config-file` | no | empty | When set and the file exists, pass `--config <path>`. Needed for `.lychee.toml`, which lychee does not auto-load |
+| `cache` | no | `true` | Restore/save `.lycheecache` via `actions/cache` and pass `--cache` so consecutive runs skip recently checked URLs. Set `false` for a full network check every run |
+| `max-cache-age` | no | `1d` | Passed as `--max-cache-age` when `cache` is true (lychee duration, e.g. `1d`, `12h`, `2d`) |
 
 ## Example
 
@@ -51,10 +53,16 @@ new `Link check report (lychee)` issue every week and the old ones stay open.
   `${{ github.workspace }}` is empty when passed through a reusable workflow)
   (and `--index-files index.md,index.mdx,.` for category folders).
 - Soft-fail keeps PRs green while still surfacing the summary.
+- Caching is on by default (`cache: true`, `max-cache-age: 1d`). The action
+  restores/saves `.lycheecache` with `actions/cache` and appends `--cache`.
+  Consecutive runs skip URLs checked within the age window. Disable with
+  `cache: false`.
 
 The reusable workflow (`reusable-link-check.yml`) exposes the same
-`docusaurus-root` and `config-file` inputs, both defaulting to empty so
-existing callers stay unchanged.
+`docusaurus-root`, `config-file`, `cache`, and `max-cache-age` inputs.
+`cache` defaults to `true` and `max-cache-age` to `1d`, so existing
+callers get the speedup with no change. Set `cache: false` to force a
+full network check every run.
 
 ## Docusaurus sites
 

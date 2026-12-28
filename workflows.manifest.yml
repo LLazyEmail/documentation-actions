@@ -238,6 +238,8 @@ workflows:
       config-file: string
       issue-title: string
       update-existing-issue: boolean
+      cache: boolean
+      max-cache-age: string
     not-exposed: [fail, output, issue-labels, github-token]
   - file: reusable-markdownlint
     jobs: {markdownlint: markdownlint}
