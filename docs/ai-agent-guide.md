@@ -9,7 +9,7 @@ This guide helps coding agents (Claude, Copilot, Grok, Cursor, etc.) adopt, exte
 3. **Small, focused PRs.** One action, one workflow, or one docs improvement per PR.
 4. **Append-only inventory.** Never reorder `docs/actions-index.md`.
 5. **Pin third-party Actions to SHA** with a version comment. Renovate updates them.
-6. **Changelog fragments only.** Never hand-edit `CHANGELOG.md` for user-facing changes.
+6. **Changelog fragments only.** Never hand-edit `CHANGELOG.md`. Every PR must add a `.changelog/<slug>.md` file with a required `semver:` header before it is opened. Hand-editing `CHANGELOG.md` skips the release PR and can auto-tag. See `AGENTS.md` (STOP section) and `skills/changelog-patterns/SKILL.md`.
 7. **Do not merge** unless the human owner explicitly asks.
 
 ## Quick links

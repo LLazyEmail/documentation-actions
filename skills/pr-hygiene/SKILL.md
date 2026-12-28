@@ -11,6 +11,7 @@ superseded PRs.
 
 ## Before opening a PR
 
+- [ ] **Changelog fragment.** Add `.changelog/<branch-slug>.md` with a required `semver:` header. Never hand-edit `CHANGELOG.md`. Confirm the file is staged before `gh pr create`. See [`skills/changelog-patterns/SKILL.md`](../changelog-patterns/SKILL.md).
 - [ ] **One file, one PR.** Edits to the same file (README, docs lists,
       `sidebars.js`, `CHANGELOG`-like lists) go into **one** PR. Do not open a
       second PR that touches a file another open PR already edits; add to that

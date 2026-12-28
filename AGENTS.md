@@ -4,6 +4,27 @@ Guidance for AI coding agents that work **in** this repository, or that **add th
 
 This file is optimized for LLM agents. Prefer structured sections, tables, and checklists over prose. When in doubt, copy from `examples/` and adapt inputs; do not reinvent job YAML.
 
+## STOP — before you open a PR
+
+**Hard gate. Do not open or leave a pull request without a changelog fragment.**
+
+1. Add exactly one file under `.changelog/<branch-slug>.md` (see [`.changelog/README.md`](.changelog/README.md)):
+
+   ```markdown
+   semver: minor
+   type: Added
+   Short user-facing summary of the change.
+   ```
+
+2. **Never edit `CHANGELOG.md` by hand.** Hand-editing it skips the release PR and can auto-tag a version without the proper fragment flow. The release loop is: fragment → merge → `release-changelog-pr.yml` opens `rel/vX.Y.Z` → merge that → `tag-release.yml` tags and publishes.
+3. `semver:` is required (`major` | `minor` | `patch`). There is no default. Omitting it fails CI.
+4. `type:` is optional (`Added` | `Changed` | `Deprecated` | `Removed` | `Fixed` | `Security`).
+5. Filename is a unique slug only. Prefer the branch name with `/` replaced by `-`.
+6. Do not rely on the `skip-changelog` / `no-changelog` labels. Those are for humans on pure docs/chore PRs. Agents add a fragment by default.
+7. Before `gh pr create`, confirm the fragment is staged: `git status` must show a new `.changelog/*.md` file.
+
+CI Validate fails the PR without a well-formed fragment. A PR without one is incomplete.
+
 ## What this is
 
 `LLazyEmail/documentation-actions` is a collection of:
@@ -70,9 +91,9 @@ Full inventory (append-only): [`docs/actions-index.md`](docs/actions-index.md).
 
 ## Changelog entries (`.changelog/`) — REQUIRED for every PR
 
-**AI rule: every pull request must include a changelog entry under `.changelog/`.** Do not open or leave a PR without one. CI will fail the Validate job otherwise.
+**AI rule: every pull request must include a changelog entry under `.changelog/`.** Do not open or leave a PR without one. CI will fail the Validate job otherwise. The hard gate at the top of this file is the same rule — both must be satisfied.
 
-Do **not** edit `CHANGELOG.md` by hand for user-facing changes. Add one flat file under [`.changelog/`](.changelog/) instead (see [`.changelog/README.md`](.changelog/README.md)):
+**Never edit `CHANGELOG.md` by hand.** Doing so bypasses the release PR and can cause `tag-release.yml` to publish a version without a fragment. Add one flat file under [`.changelog/`](.changelog/) instead (see [`.changelog/README.md`](.changelog/README.md)):
 
 ```markdown
 semver: minor
